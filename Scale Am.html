@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>เล่นเกม - Khaen Training</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vexflow/3.0.9/vexflow-min.js"></script>
+    <style>
+        /* --- CSS จัดเต็มของหน้าเกม --- */
+        body { font-family: 'Kanit', sans-serif; background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white; margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        #game-wrapper { width: 95%; max-width: 1000px; background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px); padding: 30px; border-radius: 20px; text-align: center; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); display: none; }
+        
+        #start-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 32, 61, 0.95); z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .btn-big { background: #2ed573; color: white; border: none; padding: 20px 50px; border-radius: 50px; font-size: 24px; font-family: 'Kanit'; cursor: pointer; transition: 0.3s; box-shadow: 0 4px 20px rgba(46, 213, 115, 0.5); }
+        .btn-big:hover { transform: scale(1.05); }
+
+        .game-top-bar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; }
+        .control-buttons { display: flex; gap: 10px; }
+        .btn-control { background: #2f3640; color: white; border: 2px solid #718093; padding: 10px 15px; border-radius: 12px; font-size: 18px; cursor: pointer; transition: 0.2s; }
+        .btn-control:hover { background: #718093; }
+        .btn-exit { background: #ff4757; border-color: #ff6b81; }
+        .btn-exit:hover { background: #ff6b81; }
+        .progress-box { display: flex; align-items: center; background: rgba(0, 0, 0, 0.4); padding: 5px 15px; border-radius: 20px; font-size: 24px; color: #ffd32a; border: 2px solid #ffd32a; }
+        .btn-arrow { background: none; border: none; color: white; font-size: 24px; cursor: pointer; transition: 0.2s; padding: 0 10px; }
+        .btn-arrow:hover:not(:disabled) { color: #2ed573; transform: scale(1.2); }
+        .btn-arrow:disabled { color: #7f8fa6; cursor: not-allowed; opacity: 0.5; }
+
+        .board-container { position: relative; width: 100%; background: #fffdf7; border-radius: 20px; box-shadow: inset 0 0 20px rgba(0,0,0,0.3); min-height: 400px; overflow: hidden; margin: 0 auto; transition: background 0.5s ease, box-shadow 0.5s ease; }
+        .board-container.focus-mode { background: #1e272e; box-shadow: inset 0 0 50px #000; }
+        
+        #playhead-line { position: absolute; left: 150px; top: 0; bottom: 0; width: 4px; background: #2ed573; z-index: 20; display: none; box-shadow: 0 0 10px #2ed573; transition: opacity 0.5s ease, box-shadow 0.5s ease; }
+        #playhead-line.focus-mode { opacity: 0.3; box-shadow: 0 0 2px #2ed573; }
+        
+        #game-window #vf-container { width: 100%; display: flex; justify-content: flex-start; padding-top: 10px; position: relative; z-index: 40; }
+        #vf-container svg { flex-shrink: 0; }
+
+        #static-clef-img { position: absolute; left: 120px; top: 145px; height: 135px; z-index: 50; pointer-events: none; transition: filter 0.5s ease; }
+        #game-window.focus-mode #static-clef-img { filter: invert(1) brightness(2); mix-blend-mode: screen; }
+
+        #game-window #vf-container .vf-stavenote.animate-correct 
+        { animation: bounceCorrect 0.4s ease !important; } /* โน้ตเด้งเมื่อถูก */
+        @keyframes bounceCorrect 
+        { 0%, 100% { transform: translateY(0); } 
+        50% { transform: translateY(-5px); } }
+
+        #game-window #vf-container .vf-stavenote.animate-incorrect 
+        { animation: shakeMild 0.5s ease !important; } /* โน้ตสั่นเมื่อไม่เป่า */
+        @keyframes shakeMild 
+        { 0%, 100% { transform: translateX(0); } 
+        25% { transform: translateX(-5px); }  
+        50% { transform: translateX(5px); } }
+
+        #btn-practice.active { background: #3742fa; border-color: #5352ed; }
+        #btn-pause.active { background: #ffd32a; color: #000; border-color: #eccc68; }
+
+        #static-bg-container { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: none; justify-content: flex-start; align-items: center; padding-top: 10px; z-index: 30; pointer-events: none; }
+        #vf-mask { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 10; }
+
+        #vf-container.hide-notes .vf-stavenote, #vf-container.hide-notes .vf-ghostnote, #vf-container.hide-notes .vf-ledgerline-stave, #vf-container.hide-notes .vf-ledgerline-note { opacity: 0; }
+        #vf-container.fade-notes .vf-stavenote, #vf-container.fade-notes .vf-ghostnote, #vf-container.fade-notes .vf-ledgerline-stave, #vf-container.fade-notes .vf-ledgerline-note { animation: noteFadeIn 0.5s ease-in forwards; }
+        @keyframes noteFadeIn { 0% { opacity: 0; } 100% { opacity: 1; } }
+
+        .hidden-menu-btn { display: none; animation: fadeInBtn 0.3s ease; }
+        .control-buttons.is-paused .hidden-menu-btn.show-btn { display: block; }
+        @keyframes fadeInBtn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+
+        .dropdown-container { position: relative; display: inline-block; }
+        .dropdown-content { display: none; position: absolute; background-color: #2f3640; min-width: 140px; box-shadow: 0px 8px 16px rgba(0,0,0,0.5); border-radius: 12px; z-index: 100; top: 110%; left: 0; overflow: hidden; border: 2px solid #718093; animation: fadeInDown 0.2s ease-out; }
+        @keyframes fadeInDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .dropdown-content button { color: white; padding: 12px 16px; display: block; width: 100%; background: none; border: none; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left; font-family: 'Kanit', sans-serif; font-size: 16px; cursor: pointer; transition: background 0.2s; }
+        .dropdown-content button:last-child { border-bottom: none; }
+        .dropdown-content button:hover { background-color: #718093; }
+        .show-dropdown { display: block; }
+    </style>
+</head>
+<body>
+    <div id="start-overlay">
+        <h1 style="color: white; margin-bottom: 30px;">A minor Scale</h1>
+        <button class="btn-big" onclick="initSystem()">🎙️ เปิดไมโครโฟนเพื่อเริ่มเล่น</button>
+        <button onclick="window.location.href='2.select.html'" style="margin-top:20px; background:none; border:none; color:#a8edea; cursor:pointer; font-family:'Kanit';">ยกเลิก เพื่อกลับไปหน้าเริ่มต้น</button>
+    </div>
+
+    <div id="game-wrapper">
+        <div class="game-top-bar">
+            <div class="control-buttons" id="control-buttons">
+                <button id="btn-pause" class="btn-control" onclick="togglePause()">⏸️ หยุด</button>
+                <button class="btn-control" onclick="loadSubLevel()">🔄 เริ่มใหม่</button> 
+                
+                <div class="dropdown-container">
+                    <button id="btn-speed" class="btn-control" onclick="toggleSpeedMenu()">🎵 ความเร็ว: 100%</button>
+                    <div id="speed-menu" class="dropdown-content">
+                        <button onclick="setSpeed(0.6)">🐢 60%</button>
+                        <button onclick="setSpeed(0.8)">🚶 80%</button>
+                        <button onclick="setSpeed(1.0)">🏃 100%</button>
+                    </div>
+                </div>
+
+                <button id="btn-practice" class="btn-control hidden-menu-btn" onclick="togglePracticeMode()">🎯 ฝึกซ้อม : ปิด</button>
+                <button id="btn-exit" class="btn-control btn-exit hidden-menu-btn" onclick="exitGame()">🚪 ออก</button>
+            </div>
+            <div class="progress-box">
+                <button class="btn-arrow" id="btn-prev-lesson" onclick="prevSubLevel()">◀</button>
+                <span id="lesson-progress">1/10</span>
+                <button class="btn-arrow" id="btn-next-lesson" onclick="nextSubLevel()" disabled>▶</button>
+            </div>
+        </div>
+        <h2 id="game-title" style="margin-top: 0; color: #a8edea;">กำลังโหลด...</h2>
+        
+        <div class="board-container" id="game-window">
+            <div id="playhead-line"></div>
+            
+            <div id="moving-track" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%;">
+                <img id="static-clef-img" src="กุญแจโซ.png" alt="Clef">
+                <div id="vf-container" style="width: 100%; display: flex; justify-content: flex-start; padding-top: 10px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const VF = Vex.Flow; 
+        let audioContext, analyser, dataArray, source; 
+        let exerciseNotes = []; 
+        let currentTargetIndex = 0; 
+        let holdFrames = 0; 
+        
+        let scrollX = 0; 
+        let initialScrollX = 0;
+        let isPlayingMoving = false; 
+        let isAnimating = false; 
+        let autoNextTimeout = null; 
+        let lastActivityTime = Date.now(); 
+        let movingNoteStates = []; 
+        let AnimationId = null;
+
+        // 🌟 เพิ่มตัวแปรสำหรับจับเวลาการเป่าค้าง (Sustain Time)
+        let movingNoteHoldTimes = []; 
+        let staticHoldStartTime = 0;
+
+        let bgMusic = new Audio('Scale Am 4-10.mp3'); 
+        bgMusic.loop = false;
+
+        let currentBPM = 60;              
+        let PPB = 60;                     
+        let pixelsPerSecond = (PPB * 2 ) * (currentBPM / 60); 
+        let measureWidth = PPB * 4;       
+        let playheadX = 150;              
+
+        // ปิดระบบเช็ก Mode ชั่วคราวเพื่อให้เทสได้ง่ายๆ
+        let selectedMode = localStorage.getItem('selectedMode');
+        if (!selectedMode) window.location.href = '2.select.html';
+
+        let isPaused = false; 
+        let isPracticeMode = false;
+        let isWaitingForNote = false; 
+        let waitingNoteIndex = -1; 
+        let waitStartTime = 0; 
+        let isFocusMode = false; 
+
+        let introTimeout1 = null; 
+        let introTimeout2 = null; 
+
+        function togglePause() {
+            isPaused = !isPaused;
+            let btnPause = document.getElementById('btn-pause');
+            let btnPractice = document.getElementById('btn-practice');
+            let btnExit = document.getElementById('btn-exit');
+            let controlsContainer = document.getElementById('control-buttons');
+            let lesson = level1Lessons[currentSubLevelIndex];
+
+            if (isPaused) {
+                bgMusic.pause();
+                btnPause.innerText = "▶️ เล่นต่อ";
+                btnPause.classList.add('active');
+                
+                controlsContainer.classList.add('is-paused');
+                btnExit.classList.add('show-btn'); 
+                
+                if (lesson.type === "moving") btnPractice.classList.add('show-btn');
+                else btnPractice.classList.remove('show-btn');
+            } else {
+                if (!isWaitingForNote && lesson.type === "moving") {
+                    bgMusic.play().catch(e => console.log(e)); 
+                }
+                btnPause.innerText = "⏸️ หยุด";
+                btnPause.classList.remove('active');
+                
+                controlsContainer.classList.remove('is-paused');
+                btnPractice.classList.remove('show-btn');
+                btnExit.classList.remove('show-btn');
+            }
+        }
+
+        function togglePracticeMode() {
+            isPracticeMode = !isPracticeMode;
+            let btn = document.getElementById('btn-practice');
+            if (isPracticeMode) {
+                btn.innerText = "🎯 ฝึกซ้อม : เปิด";
+                btn.classList.add('active');
+            } else {
+                btn.innerText = "🎯 ฝึกซ้อม : ปิด";
+                btn.classList.remove('active');
+            }
+            loadSubLevel(); 
+        }
+
+        let currentPlaybackRate = 1.0; 
+
+        function toggleSpeedMenu() {
+            document.getElementById("speed-menu").classList.toggle("show-dropdown");
+        }
+
+        function setSpeed(rate) {
+            currentPlaybackRate = rate;
+            document.getElementById("btn-speed").innerText = `🎵 ความเร็ว: ${Math.round(rate * 100)}%`;
+            document.getElementById("speed-menu").classList.remove("show-dropdown");
+            bgMusic.playbackRate = currentPlaybackRate; 
+        }
+
+        window.onclick = function(event) {
+            if (!event.target.matches('#btn-speed')) {
+                let dropdowns = document.getElementsByClassName("dropdown-content");
+                for (let i = 0; i < dropdowns.length; i++) {
+                    if (dropdowns[i].classList.contains('show-dropdown')) {
+                        dropdowns[i].classList.remove('show-dropdown');
+                    }
+                }
+            }
+        }
+
+        const level1Lessons = [
+            { id: 1, title: "ข้อ 1 - พื้นฐาน (A-E)", type: "static", sequence: [{keys: ["a/3"], duration: "q"}, {keys: ["b/3"], duration: "q"}, {keys: ["c/4"], duration: "q"}, {keys: ["d/4"], duration: "q"}, {keys: ["e/4"], duration: "q"}] },
+            { id: 2, title: "ข้อ 2 - พื้นฐาน (D-A)", type: "static", sequence: [{keys: ["d/4"], duration: "q"}, {keys: ["e/4"], duration: "q"}, {keys: ["f/4"], duration: "q"}, {keys: ["g/4"], duration: "q"}, {keys: ["a/4"], duration: "q"}] },
+            { id: 3, title: "ข้อ 3 - โน้ตไล่ขึ้นรวม", type: "static", sequence: [{keys: ["a/3"], duration: "q"}, {keys: ["b/3"], duration: "q"}, {keys: ["c/4"], duration: "q"}, {keys: ["d/4"], duration: "q"}, {keys: ["e/4"], duration: "q"}, {keys: ["f/4"], duration: "q"}, {keys: ["g/4"], duration: "q"}, {keys: ["a/4"], duration: "q"}] },
+            {id: 4, 
+                title: "ข้อ 4 - แบบฝึกหัดโน้ตไล่ขึ้น (60BPM)", 
+                audio: "Scale Am 4-10.mp3",
+                sequence: [
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["a/3"], duration: "q" }, { keys: ["b/3"], duration: "q" }, { keys: ["c/4"], duration: "q" }, { keys: ["d/4"], duration: "q" }, { type: "bar" },
+                    { keys: ["e/4"], duration: "w" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/4"], duration: "q" }, { keys: ["e/4"], duration: "q" }, { keys: ["f/4"], duration: "q" }, { keys: ["g/4"], duration: "q" }, { type: "bar" },
+                    { keys: ["a/4"], duration: "w" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["a/3"], duration: "q" }, { keys: ["b/3"], duration: "q" }, { keys: ["c/4"], duration: "q" }, { keys: ["d/4"], duration: "q" }, { type: "bar" },
+                    { keys: ["e/4"], duration: "q" }, { keys: ["f/4"], duration: "q" }, { keys: ["g/4"], duration: "q" }, { keys: ["a/4"], duration: "q" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                ], 
+                type: "moving" 
+            },
+            { id: 5, title: "ข้อ 5 - โน้ตไล่ลง (A-D)", type: "static", sequence: [ {keys: ["a/4"], duration: "q"}, {keys: ["g/4"], duration: "q"}, {keys: ["f/4"], duration: "q"}, {keys: ["e/4"], duration: "q"}, {keys: ["d/4"], duration: "q"} ] },   
+            { id: 6, title: "ข้อ 6 - โน้ตไล่ลง (E-A)", type: "static", sequence: [ {keys: ["e/4"], duration: "q"}, {keys: ["d/4"], duration: "q"}, {keys: ["c/4"], duration: "q"}, {keys: ["b/3"], duration: "q"}, {keys: ["a/3"], duration: "q"} ] },
+            { id: 7, title: "ข้อ 7 - โน้ตไล่ลงรวม", type: "static", sequence: [ {keys: ["a/4"], duration: "q"}, {keys: ["g/4"], duration: "q"}, {keys: ["f/4"], duration: "q"}, {keys: ["e/4"], duration: "q"}, {keys: ["d/4"], duration: "q"}, {keys: ["c/4"], duration: "q"}, {keys: ["b/3"], duration: "q"}, {keys: ["a/3"], duration: "q"} ] },
+            { id: 8, 
+                title: "ข้อ 8 - แบบฝึกหัดโน้ตไล่ลง (60BPM)",
+                audio: "Scale Am 8-10.mp3", 
+                sequence: [
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" }, 
+
+                    { keys: ["a/4"], duration: "q" }, { keys: ["g/4"], duration: "q" }, { keys: ["f/4"], duration: "q" }, { keys: ["e/4"], duration: "q" }, { type: "bar" },
+                    { keys: ["d/4"], duration: "w" }, { type: "bar" },
+
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+
+                    { keys: ["e/4"], duration: "q" }, { keys: ["d/4"], duration: "q" }, { keys: ["c/4"], duration: "q" }, { keys: ["b/3"], duration: "q" }, { type: "bar" },
+                    { keys: ["a/3"], duration: "w" }, { type: "bar" },
+
+                    { keys: ["b/4"], duration: "wr" }, { type: "bar" }, 
+                    { keys: ["b/4"], duration: "wr" }, { type: "bar" },
+
+                    { keys: ["a/4"], duration: "q" }, { keys: ["g/4"], duration: "q" }, { keys: ["f/4"], duration: "q" }, { keys: ["e/4"], duration: "q" }, { type: "bar" },
+                    { keys: ["d/4"], duration: "q" }, { keys: ["c/4"], duration: "q" }, { keys: ["b/3"], duration: "q" }, { keys: ["a/3"], duration: "q" }, { type: "bar" },
+
+                    { keys: ["b/4"], duration: "wr" }, { type: "bar" },
+                ], 
+                type: "moving"
+            },
+            { id: 9, title: "ข้อ 9 - Scale A minor", type: "static", sequence: [
+                    {keys: ["a/3"], duration: "q"}, {keys: ["b/3"], duration: "q"}, {keys: ["c/4"], duration: "q"}, {keys: ["d/4"], duration: "q"}, 
+                    {keys: ["e/4"], duration: "q"}, {keys: ["f/4"], duration: "q"}, {keys: ["g/4"], duration: "q"}, {keys: ["a/4"], duration: "q"},
+                    {keys: ["g/4"], duration: "q"}, {keys: ["f/4"], duration: "q"}, {keys: ["e/4"], duration: "q"}, {keys: ["d/4"], duration: "q"},
+                    {keys: ["c/4"], duration: "q"}, {keys: ["b/3"], duration: "q"}, {keys: ["a/3"], duration: "q"} ] },
+            { id: 10, 
+                title: "ข้อ 10 - Scale A minor (60BPM)", 
+                audio: "Scale Am 10-10.mp3", 
+                sequence: [
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                    { keys: ["a/3"], duration: "q" }, { keys: ["b/3"], duration: "q" }, { keys: ["c/4"], duration: "q" }, { keys: ["d/4"], duration: "q" }, { type: "bar" },
+                    { keys: ["e/4"], duration: "q" }, { keys: ["f/4"], duration: "q" }, { keys: ["g/4"], duration: "q" }, { keys: ["a/4"], duration: "q" }, { type: "bar" },
+                    { keys: ["g/4"], duration: "q" }, { keys: ["f/4"], duration: "q" }, { keys: ["e/4"], duration: "q" }, { keys: ["d/4"], duration: "q" }, { type: "bar" },
+                    { keys: ["c/4"], duration: "q" }, { keys: ["b/3"], duration: "q" }, { keys: ["a/3"], duration: "h" }, { type: "bar" }, 
+                    { keys: ["d/5"], duration: "wr" }, { type: "bar" },
+                ],
+                type: "moving" 
+            }
+        ];
+
+        // 🌟 ตั้งค่าตัวแปรให้ปลอดภัย 100% ป้องกันหน้าจอขาว
+        let currentSubLevelIndex = 0; 
+        let maxUnlockedSubLevelIndex = 0; // เริ่มต้นที่ 0 (ข้อ 1) เสมอถ้ายังไม่จบเกม
+        if (localStorage.getItem('khaen_Am_completed') === 'true') {
+            maxUnlockedSubLevelIndex = level1Lessons.length - 1; // ปลดล็อกครบ 10 ข้อ
+        }
+
+        let level1Sequence = [];
+
+        const standardNotes = [  
+            { name: "C3", freq: 130.81, min: 126.50, max: 134.70 }, 
+            { name: "C#3", freq: 138.59, min: 134.70, max: 142.70 }, 
+            { name: "D3", freq: 146.83, min: 142.70, max: 151.20 }, 
+            { name: "D#3", freq: 155.56, min: 151.20, max: 160.10 }, 
+            { name: "E3", freq: 164.81, min: 160.10, max: 169.70 }, 
+            { name: "F3", freq: 174.61, min: 169.70, max: 179.80 }, 
+            { name: "F#3", freq: 185.00, min: 179.80, max: 190.50 }, 
+            { name: "G3", freq: 196.00, min: 190.50, max: 201.80 }, 
+            { name: "G#3", freq: 207.65, min: 201.80, max: 213.80 }, 
+            { name: "A3", freq: 220.00, min: 213.80, max: 226.50 }, 
+            { name: "A#3", freq: 233.08, min: 226.50, max: 240.00 }, 
+            { name: "B3", freq: 246.94, min: 240.00, max: 254.20 },
+            
+            { name: "C4", freq: 261.63, min: 254.20, max: 269.40 }, 
+            { name: "C#4", freq: 277.18, min: 269.40, max: 285.40 }, 
+            { name: "D4", freq: 293.66, min: 285.40, max: 302.30 }, 
+            { name: "D#4", freq: 311.13, min: 302.30, max: 320.30 }, 
+            { name: "E4", freq: 329.63, min: 320.30, max: 339.40 }, 
+            { name: "F4", freq: 349.23, min: 339.40, max: 359.60 }, 
+            { name: "F#4", freq: 369.99, min: 359.60, max: 380.90 }, 
+            { name: "G4", freq: 392.00, min: 380.90, max: 403.60 }, 
+            { name: "G#4", freq: 415.30, min: 403.60, max: 427.60 }, 
+            { name: "A4", freq: 440.00, min: 427.60, max: 453.00 }, 
+            { name: "A#4", freq: 466.16, min: 453.00, max: 480.00 }, 
+            { name: "B4", freq: 493.88, min: 480.00, max: 508.00 }
+
+        ];
+
+        function getVFKey(noteName) { return noteName.toLowerCase().replace(/(\d)/, '/$1'); }
+        
+        function getExpectedNotesList(item) {
+            if (typeof item === 'string') return [item.toUpperCase()]; 
+            if (item.keys && item.keys.length > 0) {
+                return item.keys.map(k => k.toUpperCase().replace('/', '')); 
+            }
+            return []; 
+        }
+
+        // 🌟 แก้ไขระบบตรวจจับ Error ให้ฉลาดขึ้น ไม่ฟ้องมั่วซั่ว
+        async function initSystem() {
+            try {
+                // 1. ลองขออนุญาตไมค์ก่อน
+                const stream = await navigator.mediaDevices.getUserMedia({ audio:true }); 
+                if (!audioContext) audioContext = new(window.AudioContext || window.webkitAudioContext)();
+                if (audioContext.state === 'suspended') await audioContext.resume(); 
+
+                source = audioContext.createMediaStreamSource(stream);
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 8192; 
+                source.connect(analyser);
+                dataArray = new Uint8Array(analyser.frequencyBinCount);
+            } catch (err) {
+                // ถ้าไมค์พัง ค่อยแจ้งเตือนเรื่องไมค์
+                alert("กรุณาอนุญาตการใช้งานไมโครโฟนเพื่อเล่นครับ\n\n(Error: " + err.message + ")");
+                return; // หยุดทำงานแค่นี้
+            }
+
+            try {
+                // 2. ถ้าไมค์ผ่าน ค่อยมาเปิดกระดานเกม
+                document.getElementById('start-overlay').style.display = 'none';
+                document.getElementById('game-wrapper').style.display = 'block';
+                
+                analyzeSound(); 
+                currentSubLevelIndex = maxUnlockedSubLevelIndex; // ให้เริ่มที่ด่านล่าสุดที่ปลดล็อก
+                loadSubLevel();
+            } catch (err) {
+                // ถ้ามีโค้ดพิมพ์ผิดหรือกระดานพัง จะฟ้องตรงนี้แทน
+                console.error("Game Load Error:", err);
+                alert("ระบบเกมขัดข้อง โปรดเช็ก Console (Error: " + err.message + ")");
+            }
+        }
+
+        function exitGame() {
+            bgMusic.pause(); bgMusic.currentTime = 0; isPlayingMoving = false;
+            if (AnimationId) cancelAnimationFrame(AnimationId);
+            if (autoNextTimeout) clearTimeout(autoNextTimeout);
+            window.location.href = '2.select.html'; 
+        }
+
+        function loadSubLevel() {
+            if (autoNextTimeout) clearTimeout(autoNextTimeout);
+            if (introTimeout1) clearTimeout(introTimeout1); 
+            if (introTimeout2) clearTimeout(introTimeout2); 
+            if (AnimationId) cancelAnimationFrame(AnimationId);
+            
+            bgMusic.pause(); bgMusic.currentTime = 0;
+            isPlayingMoving = false; isPaused = false; isWaitingForNote = false;
+            waitingNoteIndex = -1; isFocusMode = false;
+
+            let controlsContainer = document.getElementById('control-buttons');
+                if (controlsContainer) controlsContainer.classList.remove('is-paused');
+            let practiceBtn = document.getElementById('btn-practice');
+                if (practiceBtn) practiceBtn.classList.remove('show-btn');
+            let exitBtn = document.getElementById('btn-exit');
+                if (exitBtn) exitBtn.classList.remove('show-btn');
+            
+            document.getElementById("game-window").classList.remove("focus-mode");
+            document.getElementById("playhead-line").classList.remove("focus-mode");
+            document.getElementById("vf-container").classList.remove("hide-notes", "fade-notes");
+            
+            let pauseBtn = document.getElementById('btn-pause');
+                if (pauseBtn) { pauseBtn.innerText = "⏸️ หยุด"; pauseBtn.classList.remove('active'); }
+
+            let lesson = level1Lessons[currentSubLevelIndex];
+
+            if (lesson.audio) {
+                bgMusic.src = lesson.audio;
+                bgMusic.load();
+                bgMusic.playbackRate = currentPlaybackRate; 
+            }
+            
+            document.getElementById('game-title').innerText = lesson.title;
+            document.getElementById('lesson-progress').innerText = (currentSubLevelIndex + 1) + "/" + level1Lessons.length;
+            level1Sequence = lesson.sequence;
+            
+            document.getElementById('btn-prev-lesson').disabled = (currentSubLevelIndex === 0);
+            document.getElementById('btn-next-lesson').disabled = (currentSubLevelIndex >= maxUnlockedSubLevelIndex); 
+            
+            let movingTrack = document.getElementById("moving-track");
+            movingTrack.style.transition = "none"; 
+            movingTrack.style.transform = `translateX(0px)`;
+
+            if (lesson.type === "static") {
+                document.getElementById("static-clef-img").style.display = "block";
+                document.getElementById("playhead-line").style.display = "none";
+                document.getElementById("vf-container").style.justifyContent = "flex-start";
+                document.getElementById("vf-container").classList.add("hide-notes"); 
+                isAnimating = true; 
+                currentTargetIndex = 0; holdFrames = 0; lastActivityTime = Date.now();
+                staticHoldStartTime = 0; // 🌟 รีเซ็ตเวลาเป่าค้างโหมดนิ่ง
+                renderLevel1Static(); 
+                
+                // ป้องกันบั๊กหน้าจอขาว โหมดนิ่ง
+                if (exerciseNotes.length > 0 && exerciseNotes[0]) {
+                    let firstNoteX = (exerciseNotes[0].getAbsoluteX() * 2) + 30; 
+                    initialScrollX = (150 - firstNoteX) + 45; 
+                } else {
+                    initialScrollX = 150;
+                }
+                document.getElementById("moving-track").style.transform = `translateX(${initialScrollX}px)`;
+
+                let delayTime = 500;  
+                let fadeInTime = 500; 
+                
+                introTimeout1 = setTimeout(() => {
+                    document.getElementById("vf-container").classList.replace("hide-notes", "fade-notes");
+                    introTimeout2 = setTimeout(() => {
+                        document.getElementById("vf-container").classList.remove("fade-notes");
+                        isAnimating = false; 
+                        lastActivityTime = Date.now();
+                    }, fadeInTime);
+                }, delayTime);
+            } 
+            else if (lesson.type === "moving") {
+                document.getElementById("static-clef-img").style.display = "block";
+                document.getElementById("playhead-line").style.display = "block";
+                document.getElementById("vf-container").style.justifyContent = "flex-start";
+                document.getElementById("vf-container").classList.add("hide-notes"); 
+                isAnimating = true; isPlayingMoving = false; 
+
+                movingNoteStates = new Array(level1Sequence.length).fill(null); 
+                movingNoteHoldTimes = new Array(level1Sequence.length).fill(0); // 🌟 เตรียมกระเป๋าเก็บเวลาของโหมดเลื่อน
+                renderLevel1Moving(); 
+                
+                // ป้องกันบั๊กหน้าจอขาว โหมดเลื่อน
+                if (exerciseNotes.length > 0 && exerciseNotes[0]) {
+                    let firstNoteAbsoluteX = exerciseNotes[0].getAbsoluteX() * 2; 
+                    initialScrollX = playheadX - firstNoteAbsoluteX; 
+                } else {
+                    initialScrollX = playheadX;
+                }
+                scrollX = initialScrollX; 
+                document.getElementById("moving-track").style.transform = `translateX(${scrollX}px)`;
+
+                let delayTime = 500; 
+                let fadeInTime = 500; 
+                
+                introTimeout1 = setTimeout(() => {
+                    document.getElementById("vf-container").classList.replace("hide-notes", "fade-notes");
+                    introTimeout2 = setTimeout(() => {
+                        document.getElementById("vf-container").classList.remove("fade-notes");
+                        isAnimating = false; isPlayingMoving = true; 
+                        animateLevel1Moving(); 
+                        bgMusic.play().catch(e => console.log("รอเล่นเสียง"));
+                    }, fadeInTime);
+                }, delayTime);
+            }
+        }
+
+        function resetPracticeMode() {
+            isPracticeMode = false;
+            let btn = document.getElementById('btn-practice');
+            if (btn) {
+                btn.innerText = "🎯 ฝึกซ้อม : ปิด";
+                btn.classList.remove('active');
+            }
+        }
+
+        function nextSubLevel() { 
+            if (currentSubLevelIndex < level1Lessons.length - 1) { 
+                currentSubLevelIndex++; 
+                resetPracticeMode(); 
+                loadSubLevel(); 
+            } 
+        }
+        function prevSubLevel() { 
+            if (currentSubLevelIndex > 0) { 
+                currentSubLevelIndex--; 
+                resetPracticeMode(); 
+                loadSubLevel(); 
+            } 
+        }
+
+        function renderLevel1Static() {
+            try {
+                const div = document.getElementById("vf-container"); div.innerHTML = ""; 
+                const renderer = new VF.Renderer(div, VF.Renderer.Backends.SVG);
+                renderer.resize(3000, 300); 
+                const context = renderer.getContext(); context.scale(2, 2); 
+                let mainColor = isFocusMode ? "white" : "black";
+
+                let bgStave = new VF.Stave(0, 40, 3000);
+                bgStave.setEndBarType(VF.Barline.type.NONE); 
+                context.setFillStyle(mainColor); context.setStrokeStyle(mainColor);
+                bgStave.setContext(context).draw();
+
+                let playableNotes = level1Sequence.filter(note => note.type !== "bar" && (!note.duration || !note.duration.includes("r")));
+                let staveWidth = Math.max(410, playableNotes.length * 45); 
+                
+                const stave = new VF.Stave(110, 40, staveWidth); 
+                stave.setBegBarType(VF.Barline.type.NONE); 
+                stave.setEndBarType(VF.Barline.type.NONE); 
+                context.setFillStyle(mainColor); context.setStrokeStyle(mainColor);
+                stave.setContext(context).draw();
+                
+                exerciseNotes = playableNotes.map((noteData, index) => {
+                    let pitchKeys = noteData.keys || [getVFKey(noteData)]; 
+                    let vfNote = new VF.StaveNote({ clef: "treble", keys: pitchKeys, duration: "q" }); 
+                    if (index < currentTargetIndex) vfNote.setStyle({ fillStyle: "#2ed573", strokeStyle: "#2ed573" }); 
+                    else vfNote.setStyle({ fillStyle: mainColor, strokeStyle: mainColor }); 
+                    return vfNote;
+                });
+                VF.Formatter.FormatAndDraw(context, stave, exerciseNotes);
+
+                const ledgerLines = div.querySelectorAll('.vf-ledgerline-stave, .vf-ledgerline-note');
+                if (document.getElementById("vf-container").classList.contains("hide-notes")) {
+                    ledgerLines.forEach(line => line.style.opacity = '0');
+                }
+            } catch (error) { console.error("VexFlow Static Error:", error); }
+        }
+
+        function renderLevel1Moving() {
+            try {
+                const div = document.getElementById("vf-container"); div.innerHTML = ""; 
+                const renderer = new VF.Renderer(div, VF.Renderer.Backends.SVG);
+                renderer.resize(7000, 300); 
+                const context = renderer.getContext(); context.scale(2, 2); 
+
+                let currentStartX = 20; let currentMeasureNotes = [];
+                let mainColor = isFocusMode ? "white" : "black";
+                exerciseNotes = new Array(level1Sequence.length).fill(null);
+
+                let bgStave = new VF.Stave(-2000, 40, 2000 + currentStartX);
+                context.setFillStyle(mainColor); context.setStrokeStyle(mainColor);
+                bgStave.setContext(context).draw();
+
+                let paddingStave = new VF.Stave(currentStartX, 40, 90);
+                paddingStave.setEndBarType(VF.Barline.type.NONE); 
+                context.setFillStyle(mainColor); context.setStrokeStyle(mainColor);
+                paddingStave.setContext(context).draw();
+
+                currentStartX += 90; 
+
+                let stave = new VF.Stave(currentStartX, 40, measureWidth);
+                stave.setBegBarType(VF.Barline.type.NONE);
+
+                for (let i = 0; i < level1Sequence.length; i++) {
+                    let noteData = level1Sequence[i];
+                    if (noteData.type === "bar") {
+                        if(currentMeasureNotes.length > 0) {
+                            let voice = new VF.Voice({ num_beats: 4, beat_value: 4 }).setMode(VF.Voice.Mode.SOFT);
+                            voice.addTickables(currentMeasureNotes);
+                            new VF.Formatter().joinVoices([voice]).format([voice], measureWidth);
+                            
+                            let currentBeat = 0;
+                            currentMeasureNotes.forEach(note => {
+                                let tc = note.getTickContext();
+                                if (tc) tc.setX(currentBeat * PPB);
+                                currentBeat += note.getTicks().value() / 4096; 
+                            });
+
+                            context.setFillStyle(mainColor); context.setStrokeStyle(mainColor);
+                            stave.setContext(context).draw();
+                            voice.draw(context, stave);
+                        } else {
+                            context.setFillStyle(mainColor); context.setStrokeStyle(mainColor);
+                            stave.setContext(context).draw();
+                        }
+                        
+                        currentStartX += measureWidth; 
+                        stave = new VF.Stave(currentStartX, 40, measureWidth);
+                        currentMeasureNotes = []; exerciseNotes[i] = { getAbsoluteX: () => -1000 }; 
+                    } 
+                    else {
+                        let pitchKeys, noteDuration;
+                        if (typeof noteData === 'string') { pitchKeys = [getVFKey(noteData)]; noteDuration = "q"; } 
+                        else { pitchKeys = noteData.keys; noteDuration = noteData.duration; }
+
+                        let vfNote = new VF.StaveNote({ clef: "treble", keys: pitchKeys, duration: noteDuration });
+                        
+                        if (movingNoteStates[i] === 'hit') vfNote.setStyle({ fillStyle: "#2ed573", strokeStyle: "#2ed573" }); 
+                        else if (movingNoteStates[i] === 'missed') vfNote.setStyle({ fillStyle: "#ff4757", strokeStyle: "#ff4757" }); 
+                        else if (movingNoteStates[i] === 'late-hit' || movingNoteStates[i] === 'yellow') vfNote.setStyle({ fillStyle: "#ffd32a", strokeStyle: "#ffd32a" }); 
+                        else vfNote.setStyle({ fillStyle: mainColor, strokeStyle: mainColor }); 
+                        
+                        currentMeasureNotes.push(vfNote); exerciseNotes[i] = vfNote; 
+                    }
+                }
+                
+                if (currentMeasureNotes.length > 0) {
+                    let voice = new VF.Voice({ num_beats: 4, beat_value: 4 }).setMode(VF.Voice.Mode.SOFT);
+                    voice.addTickables(currentMeasureNotes);
+                    new VF.Formatter().joinVoices([voice]).format([voice], measureWidth);
+                    
+                    let currentBeat = 0;
+                    currentMeasureNotes.forEach(note => {
+                        let tc = note.getTickContext();
+                        if (tc) tc.setX(currentBeat * PPB);
+                        currentBeat += note.getTicks().value() / 4096;
+                    });
+
+                    context.setFillStyle(mainColor); context.setStrokeStyle(mainColor);
+                    stave.setEndBarType(VF.Barline.type.END); stave.setContext(context).draw();
+                    voice.draw(context, stave);
+                }
+                
+                const ledgerLines = div.querySelectorAll('.vf-ledgerline-stave, .vf-ledgerline-note');
+                if (document.getElementById("vf-container").classList.contains("hide-notes")) {
+                    ledgerLines.forEach(line => line.style.opacity = '0');
+                }
+            } catch (error) { console.error("VexFlow Moving Error:", error); }
+        }
+
+        function animateLevel1Moving() {
+            if (isPlayingMoving && document.getElementById('game-wrapper').style.display === 'block') {
+                scrollX = initialScrollX - (bgMusic.currentTime * pixelsPerSecond); 
+                document.getElementById("moving-track").style.transform = `translateX(${scrollX}px)`;
+            }
+            AnimationId = requestAnimationFrame(animateLevel1Moving);
+        }
+        
+        function analyzeSound() {
+            requestAnimationFrame(analyzeSound);
+            if (!analyser) return;
+
+            analyser.getByteFrequencyData(dataArray);
+            
+            // 🌟 1. ระบบตรวจจับหลายโน้ตพร้อมกัน
+            let detectedNotes = [];
+            let volumeThreshold = 60; 
+
+            for (let i = 1; i < dataArray.length - 1; i++) {
+                let vol = dataArray[i];
+                if (vol > volumeThreshold && vol > dataArray[i - 1] && vol > dataArray[i + 1]) {
+                    let frequency = i * (audioContext.sampleRate / analyser.fftSize);
+                    
+                    if (frequency >= 120 && frequency <= 1000) {
+                        for (let j = 0; j < standardNotes.length; j++) {
+                            if (frequency >= standardNotes[j].min && frequency <= standardNotes[j].max) {
+                                if (!detectedNotes.includes(standardNotes[j].name)) {
+                                    detectedNotes.push(standardNotes[j].name); 
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            let lesson = level1Lessons[currentSubLevelIndex];
+            let currentTime = Date.now();
+
+            // 🌟 2. โหมดนิ่ง (Static)
+            if (lesson.type === "static") {
+                let playableNotes = level1Sequence.filter(n => n.type !== "bar" && (!n.duration || !n.duration.includes("r")));
+                if (currentTargetIndex < playableNotes.length) {
+                    
+                    let expectedNotes = getExpectedNotesList(playableNotes[currentTargetIndex]);
+                    let isCorrect = expectedNotes.length > 0 && expectedNotes.every(note => detectedNotes.includes(note));
+
+                    if (isCorrect) {
+                        lastActivityTime = currentTime; 
+                        if (staticHoldStartTime === 0) staticHoldStartTime = currentTime; // เริ่มจับเวลา
+                        
+                        // หน่วงเวลาเป่าค้าง 250 ms
+                        if (currentTime - staticHoldStartTime >= 250 && !isAnimating) {
+                            isAnimating = true;
+                            let notesDOM = document.querySelectorAll('.vf-stavenote');
+                            if(notesDOM[currentTargetIndex]) {
+                                const currentNoteElement = notesDOM[currentTargetIndex];
+                                currentNoteElement.classList.add('animate-correct');
+                                const elements = currentNoteElement.querySelectorAll('*');
+                                elements.forEach(el => { 
+                                    el.style.setProperty('fill', '#2ed573', 'important'); 
+                                    el.style.setProperty('stroke', '#2ed573', 'important'); 
+                                });
+                            }
+                            setTimeout(() => {
+                                if(notesDOM[currentTargetIndex]) notesDOM[currentTargetIndex].classList.remove('animate-correct');
+                                currentTargetIndex++; 
+                                staticHoldStartTime = 0; // ให้คะแนนเสร็จ รีเซ็ตเวลา
+                                isAnimating = false; lastActivityTime = Date.now(); 
+
+                                if (currentTargetIndex > 0 && currentTargetIndex % 8 === 0 && exerciseNotes[currentTargetIndex]) {
+                                    let shiftAmount = (exerciseNotes[currentTargetIndex].getAbsoluteX() - exerciseNotes[0].getAbsoluteX()) * 2;
+                                    let newScrollX = initialScrollX - shiftAmount;
+                                    let track = document.getElementById("moving-track");
+                                    track.style.transition = "transform 0.5s ease-in-out"; 
+                                    track.style.transform = `translateX(${newScrollX}px)`;
+                                }
+
+                                if(currentTargetIndex >= playableNotes.length) {
+                                    if (currentSubLevelIndex === maxUnlockedSubLevelIndex) {
+                                        maxUnlockedSubLevelIndex++;
+                                        document.getElementById("btn-next-lesson").disabled = false; 
+                                    }
+                                    
+                                    if (currentSubLevelIndex === level1Lessons.length - 1) {
+                                        localStorage.setItem('khaen_Am_completed', 'true');
+                                        setTimeout(() => { 
+                                            alert("🎉 ยินดีด้วย! คุณสำเร็จด่าน A minor ครบ 10 ข้อแล้ว\nระบบจะพากลับไปหน้าเลือกเพลงครับ!"); 
+                                            window.location.href = '2.select.html'; 
+                                        }, 500);
+                                    } else {
+                                        autoNextTimeout = setTimeout(() => { nextSubLevel(); }, 1500);
+                                    }
+                                }
+                            }, 300); 
+                        }
+                    } else {
+                        staticHoldStartTime = 0; // ลมขาด รีเซ็ตเวลา
+                        if (currentTime - lastActivityTime > 3000 && !isAnimating) {
+                            isAnimating = true;
+                            let notesDOM = document.querySelectorAll('.vf-stavenote');
+                            if(notesDOM[currentTargetIndex]) notesDOM[currentTargetIndex].classList.add('animate-incorrect');
+                            setTimeout(() => {
+                                if(notesDOM[currentTargetIndex]) notesDOM[currentTargetIndex].classList.remove('animate-incorrect');
+                                isAnimating = false; lastActivityTime = Date.now(); 
+                            }, 400);
+                        }
+                    }
+                }
+            } 
+            
+            // 🌟 3. โหมดเลื่อน (Moving)
+            else if (lesson.type === "moving") {
+                if (isPaused) return; 
+
+                let hitZone = 30; 
+                let allNotesPassed = true; 
+                const getDOMIndex = (targetI) => {
+                    let domIndex = 0;
+                    for(let k=0; k<targetI; k++) {
+                        if(level1Sequence[k].type !== "bar" && level1Sequence[k].type !== "ghost") domIndex++;
+                    }
+                    return domIndex;
+                };
+
+                // โหมดรอซ้อม
+                if (isWaitingForNote) {
+                    let i = waitingNoteIndex;
+                    let expectedNotes = getExpectedNotesList(level1Sequence[i]);
+                    let targetDOMIndex = getDOMIndex(i); 
+                    
+                    let isCorrect = expectedNotes.length > 0 && expectedNotes.every(note => detectedNotes.includes(note));
+
+                    if (isCorrect) {
+                        if (movingNoteHoldTimes[i] === 0) movingNoteHoldTimes[i] = currentTime;
+                        
+                        // โหมดรอซ้อม: ต้องเป่าค้าง 200 ms
+                        if (currentTime - movingNoteHoldTimes[i] >= 200) {
+                            let wasFocusMode = isFocusMode; 
+                            movingNoteStates[i] = wasFocusMode ? 'late-hit' : 'hit'; 
+                            isWaitingForNote = false; isFocusMode = false;
+                            document.getElementById("game-window").classList.remove("focus-mode");
+                            document.getElementById("playhead-line").classList.remove("focus-mode");
+                            
+                            if (wasFocusMode) {
+                                renderLevel1Moving();
+                            } else {
+                                let noteDOM = document.querySelectorAll('#game-window .vf-stavenote')[targetDOMIndex];
+                                let color = movingNoteStates[i] === 'late-hit' ? "#ffd32a" : "#2ed573";
+                                if(noteDOM) noteDOM.querySelectorAll('*').forEach(el => { 
+                                    el.style.setProperty('fill', color, 'important'); 
+                                    el.style.setProperty('stroke', color, 'important'); 
+                                });
+                            }
+                            bgMusic.play().catch(e => console.log(e)); 
+                        }
+                    } else {
+                        movingNoteHoldTimes[i] = 0; // เสียงหลุด รีเซ็ตเวลา
+                        if (!isFocusMode && (Date.now() - waitStartTime > 5000)) {
+                            isFocusMode = true; movingNoteStates[i] = 'yellow'; 
+                            document.getElementById("game-window").classList.add("focus-mode");
+                            document.getElementById("playhead-line").classList.add("focus-mode");
+                            renderLevel1Moving();
+                        }
+                    }
+                    return; 
+                }
+
+                // โหมดเลื่อนปกติ
+                let staveNoteIndex = 0; 
+                for (let i = 0; i < exerciseNotes.length; i++) {
+                    let expectedNotes = getExpectedNotesList(level1Sequence[i]);
+                    let isBarOrGhost = (level1Sequence[i].type === "bar" || level1Sequence[i].type === "ghost");
+                    let isRest = (level1Sequence[i].duration && level1Sequence[i].duration.includes("r"));
+
+                    if (!isBarOrGhost) {
+                        if (!movingNoteStates[i]) {
+                            allNotesPassed = false; 
+                            
+                            let noteCurrentX = (exerciseNotes[i].getAbsoluteX() * 2) + scrollX + 30; 
+
+                            if (isRest) {
+                                if (noteCurrentX < playheadX - (hitZone + 10)) movingNoteStates[i] = 'passed-silently';
+                            } else {
+                                if (noteCurrentX >= playheadX - hitZone && noteCurrentX <= playheadX + hitZone) {
+                                    
+                                    let isCorrect = expectedNotes.length > 0 && expectedNotes.every(note => detectedNotes.includes(note));
+
+                                    if (isCorrect) {
+                                        if (movingNoteHoldTimes[i] === 0) movingNoteHoldTimes[i] = currentTime;
+                                        
+                                        // โหมดเลื่อน: หน่วง 150 ms
+                                        if (currentTime - movingNoteHoldTimes[i] >= 150) {
+                                            movingNoteStates[i] = 'hit'; 
+                                            let noteDOM = document.querySelectorAll('#game-window .vf-stavenote')[staveNoteIndex];
+                                            if(noteDOM) noteDOM.querySelectorAll('*').forEach(el => { 
+                                                el.style.setProperty('fill', '#2ed573', 'important'); 
+                                                el.style.setProperty('stroke', '#2ed573', 'important'); 
+                                            });
+                                        }
+                                    } else {
+                                        movingNoteHoldTimes[i] = 0; // เสียงหลุด รีเซ็ตเวลา
+                                        if (isPracticeMode && noteCurrentX <= playheadX) {
+                                            bgMusic.pause(); isWaitingForNote = true; waitingNoteIndex = i; waitStartTime = Date.now(); 
+                                            return; 
+                                        }
+                                    }
+                                } else if (noteCurrentX < playheadX - (hitZone + 10)) {
+                                    if (!isPracticeMode) { 
+                                        movingNoteStates[i] = 'missed'; 
+                                        let noteDOM = document.querySelectorAll('#game-window .vf-stavenote')[staveNoteIndex];
+                                        if(noteDOM) noteDOM.querySelectorAll('*').forEach(el => { 
+                                            el.style.setProperty('fill', '#ff4757', 'important'); 
+                                            el.style.setProperty('stroke', '#ff4757', 'important'); 
+                                        });
+                                    }
+                                }
+                            }
+                        } 
+                        staveNoteIndex++; 
+                    }
+                }
+
+                if (allNotesPassed && !isAnimating && !isWaitingForNote) {
+                    isAnimating = true; 
+                    
+                    if (currentSubLevelIndex === maxUnlockedSubLevelIndex) {
+                        maxUnlockedSubLevelIndex++;
+                        document.getElementById("btn-next-lesson").disabled = false; 
+                    }
+                    
+                    setTimeout(() => {
+                        bgMusic.pause();
+                        
+                        if (currentSubLevelIndex === level1Lessons.length - 1) {
+                            localStorage.setItem('khaen_Am_completed', 'true');
+                            setTimeout(() => { 
+                                alert("🎉 ยินดีด้วย! คุณสำเร็จด่าน A minor ครบ 10 ข้อแล้ว\nระบบจะพากลับไปหน้าเลือกเพลงครับ!"); 
+                                window.location.href = '2.select.html'; 
+                            }, 500);
+                        } else {
+                            autoNextTimeout = setTimeout(() => { nextSubLevel(); }, 500); 
+                        }
+                    }, 1000); 
+                }
+            }
+        } // ปิดฟังก์ชัน analyzeSound
+    </script>
+</body>
+</html>
